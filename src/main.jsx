@@ -9,7 +9,7 @@ import { TeamsProvider } from './context/TeamsContext';
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <FavoritesProvider>
-    <TeamsProvider> {/* <--- AÑADIR ESTO AQUÍ */}
+    <TeamsProvider> 
         <BrowserRouter>
           <App />
         </BrowserRouter>

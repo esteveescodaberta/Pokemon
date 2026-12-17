@@ -1,6 +1,6 @@
 # Pokédex & Team Builder
 
-A responsive Pokédex and team-building web application built with React and PokéAPI (GraphQL `v1beta2` & REST `v2`), designed for fast browsing across 1,025 Pokémon with resilient data loading, lazy batch rendering, and a custom 6-slot team builder. *(UI in Spanish.)*
+A responsive Pokédex and team-building web application built with React and PokéAPI (GraphQL `v1beta2` & REST `v2`), designed for fast browsing across 1,025 Pokémon with resilient data loading, lazy batch rendering, and a custom 6-slot team builder.
 
 <p>
   <a><img src="https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB" alt="React" /></a>

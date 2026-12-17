@@ -71,8 +71,6 @@ src/
 
 ## Collaboration
 
-<<<<<<< HEAD
 Originally built as a collaborative university project in [`raquelcusa/Pokemon`](https://github.com/raquelcusa/Pokemon). This fork (`esteveescodaberta/Pokemon`) hosts the live Netlify deployment and adds the GraphQL `v1beta2` update, `localStorage` caching, and automatic REST `v2` fallback.
-=======
-Originally built as a collaborative university project in [`raquelcusa/Pokemon`](https://github.com/raquelcusa/Pokemon). This fork (`esteveescodaberta/Pokemon`) hosts the live Netlify deployment and adds the GraphQL `v1beta2` update, `localStorage` caching, automatic REST `v2` fallback, and SPA redirect configuration.
->>>>>>> 2817c9e1fa89f2d1ba48456adf7d859f0a7bf1ed
+
+

@@ -90,27 +90,36 @@ function PostList() {
   const LIMIT = 20; // items per batch
   const [isLoading, setIsLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  const [errorMsg, setErrorMsg] = useState(null);
 
   const loaderRef = useRef(null); // sentinel for IntersectionObserver
 
   // ==========================================
-  // STEP 1: GRAPHQL FETCH (Carga masiva eficiente)
+  // STEP 1: CACHE -> GRAPHQL v1beta2 (5s timeout) -> REST v2 FALLBACK
   // ==========================================
   useEffect(() => {
-    const fetchAllPokemonGraphQL = async () => {
-      setIsLoading(true);
-      setAllPokemon([]);
-      setDisplayedPokemon([]);
-      setHasMore(true);
-      setOffset(0);
+    const CACHE_KEY = "pokedex_list_v1";
+    let isMounted = true;
+    const gqlController = new AbortController();
+    const restController = new AbortController();
+    const timeoutId = setTimeout(() => gqlController.abort(), 5000);
 
+    const buildSpriteUrl = (id) =>
+      `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-viii/icons/${id}.png`;
+
+    const applyPokemonList = (items) => {
+      setAllPokemon(items);
+      setFilteredPokemon(items);
+    };
+
+    const fetchFromGraphQL = async () => {
       const query = `
         query {
-          pokemon_v2_pokemon(where: {id: {_lte: 1025}}) {
+          pokemon(where: {id: {_lte: 1025}}) {
             id
             name
-            pokemon_v2_pokemontypes {
-              pokemon_v2_type {
+            pokemontypes {
+              type {
                 name
               }
             }
@@ -118,32 +127,151 @@ function PostList() {
         }
       `;
 
-      try {
-        const response = await fetch('https://beta.pokeapi.co/graphql/v1beta', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query }),
+      const response = await fetch("https://graphql.pokeapi.co/v1beta2", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+        signal: gqlController.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`GraphQL HTTP ${response.status}`);
+      }
+
+      const json = await response.json();
+      if (json.errors || !json.data?.pokemon) {
+        throw new Error(json.errors?.[0]?.message || "Respuesta GraphQL inesperada");
+      }
+
+      return json.data.pokemon.map((p) => ({
+        id: p.id,
+        name: p.name.charAt(0).toUpperCase() + p.name.slice(1),
+        sprite: buildSpriteUrl(p.id),
+        types: (p.pokemontypes || [])
+          .map((t) => t.type?.name)
+          .filter(Boolean),
+      }));
+    };
+
+    const fetchFromRESTFallback = async () => {
+      const listRes = await fetch("https://pokeapi.co/api/v2/pokemon?limit=1025", {
+        signal: restController.signal,
+      });
+      if (!listRes.ok) {
+        throw new Error(`REST list HTTP ${listRes.status}`);
+      }
+      const listJson = await listRes.json();
+
+      const pokemonMap = {};
+      listJson.results.forEach((p) => {
+        const parts = p.url.split("/").filter(Boolean);
+        const id = parseInt(parts[parts.length - 1], 10);
+        if (id <= 1025) {
+          pokemonMap[id] = {
+            id,
+            name: p.name.charAt(0).toUpperCase() + p.name.slice(1),
+            sprite: buildSpriteUrl(id),
+            typesWithSlot: [],
+          };
+        }
+      });
+
+      const typeKeys = Object.keys(TYPE_CONFIG);
+      const typeResponses = await Promise.all(
+        typeKeys.map((typeKey) =>
+          fetch(`https://pokeapi.co/api/v2/type/${typeKey}`, {
+            signal: restController.signal,
+          }).then((res) => {
+            if (!res.ok) throw new Error(`REST type ${typeKey} HTTP ${res.status}`);
+            return res.json().then((data) => ({ typeKey, data }));
+          })
+        )
+      );
+
+      typeResponses.forEach(({ typeKey, data }) => {
+        (data.pokemon || []).forEach((entry) => {
+          const parts = entry.pokemon.url.split("/").filter(Boolean);
+          const id = parseInt(parts[parts.length - 1], 10);
+          const target = pokemonMap[id];
+          if (target && !target.typesWithSlot.some((t) => t.name === typeKey)) {
+            target.typesWithSlot.push({
+              name: typeKey,
+              slot: entry.slot ?? 99,
+            });
+          }
         });
+      });
 
-        const json = await response.json();
-        const formattedData = json.data.pokemon_v2_pokemon.map(p => ({
-          id: p.id,
-          name: p.name.charAt(0).toUpperCase() + p.name.slice(1),
-          sprite: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-viii/icons/${p.id}.png`,
-          types: p.pokemon_v2_pokemontypes.map(t => t.pokemon_v2_type.name)
+      return Object.values(pokemonMap)
+        .sort((a, b) => a.id - b.id)
+        .map(({ typesWithSlot, ...rest }) => ({
+          ...rest,
+          types: typesWithSlot.sort((a, b) => a.slot - b.slot).map((t) => t.name),
         }));
+    };
 
-        setAllPokemon(formattedData);
-        setFilteredPokemon(formattedData);
+    const loadPokedex = async () => {
+      setIsLoading(true);
+      setErrorMsg(null);
+      setAllPokemon([]);
+      setDisplayedPokemon([]);
+      setHasMore(true);
+      setOffset(0);
 
+      // 1. Caché local si existe
+      try {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            clearTimeout(timeoutId);
+            applyPokemonList(parsed);
+            setIsLoading(false);
+            return;
+          }
+        }
+      } catch {
+        // Si localStorage falla o contiene datos corruptos, seguimos por red
+      }
+
+      // 2. GraphQL v1beta2 con timeout y fallback automático a REST v2
+      try {
+        let formattedData;
+        try {
+          formattedData = await fetchFromGraphQL();
+        } catch (gqlError) {
+          if (!isMounted) return;
+          console.warn("GraphQL no disponible, usando REST v2:", gqlError);
+          formattedData = await fetchFromRESTFallback();
+        } finally {
+          clearTimeout(timeoutId);
+        }
+
+        if (!isMounted) return;
+        applyPokemonList(formattedData);
+
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(formattedData));
+        } catch {
+          // Ignorar si la cuota de localStorage está llena
+        }
       } catch (error) {
-        console.error("Error fetching GraphQL:", error);
+        if (!isMounted) return;
+        console.error("Error cargando la Pokédex:", error);
+        setErrorMsg("No se pudo cargar la Pokédex. Inténtalo de nuevo.");
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     };
 
-    fetchAllPokemonGraphQL();
+    loadPokedex();
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timeoutId);
+      gqlController.abort();
+      restController.abort();
+    };
   }, []);
 
   // ==========================================
@@ -261,7 +389,7 @@ function PostList() {
       {/* Grid */}
       <div className="pokemon-grid">
         {displayedPokemon.map((p) => (
-          <Link to={`/PostDetail/${p.id}`} state={selectionState} key={`${p.id}-${p.name}`} className="pokemon-card-link">
+          <Link to={`/postdetail/${p.id}`} state={selectionState} key={`${p.id}-${p.name}`} className="pokemon-card-link">
             <div className="pokemon-card">
               <div className="card-image-container">
                 <img 
@@ -301,8 +429,9 @@ function PostList() {
 
       {/* Loaders */}
       {isLoading && <div className="loader">Cargando Pokédex...</div>}
+      {errorMsg && <div className="loader">{errorMsg}</div>}
       {!hasMore && displayedPokemon.length > 0 && <div className="loader">Fin de la lista.</div>}
-      {!isLoading && displayedPokemon.length === 0 && (
+      {!isLoading && !errorMsg && displayedPokemon.length === 0 && (
          <div className="loader">No se encontraron resultados.</div>
       )}
 

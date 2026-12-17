@@ -1,6 +1,6 @@
 # Pokédex & Team Builder
 
-A responsive Pokédex and team-building web application built with React and PokéAPI (GraphQL `v1beta2` & REST `v2`), designed for fast browsing across 1,025 Pokémon with resilient data loading, lazy batch rendering, and a custom 6-slot team builder. *(UI in Spanish.)*
+A responsive Pokédex and team-building web application built with React and PokéAPI (GraphQL `v1beta2` & REST `v2`), designed for fast browsing across 1,025 Pokémon with resilient data loading, lazy batch rendering, and a custom 6-slot team builder.
 
 <p>
   <a><img src="https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB" alt="React" /></a>
@@ -25,13 +25,11 @@ A responsive Pokédex and team-building web application built with React and Pok
 - **Smart Search, Filtering & Caching:** Live dropdown search on Home (800 Pokémon, parsing IDs directly from list URLs), modal controls for 18-type filtering and sorting, memoized filtering (`useMemo`) in Favorites, and daily `localStorage` caching for the *Pokémon of the Day*.
 - **Parallel Detail Fetching & Type Math:** Dynamic routes (`/postdetail/:id`) load base data, species metadata, damage relations, and evolution chains in parallel (`Promise.all`), recursively traverse evolutions, and compute combined dual-type weaknesses (`×2`/`×0.5`/`×0`) and super-effective matchups.
 - **Context-Driven 6-Slot Team Builder:** Create, rename (auto-promoting edited teams), and delete teams with `3×2` slot grids. Uses React Router navigation state (`selectionMode` / `viewOnlyMode`) to reuse catalog and detail views across workflows.
-- **Responsive UI & SPA Routing:** Responsive CSS layout paired with a floating pill bottom navigation bar with active-state SVG icon switching (`useLocation`), plus Netlify client-side route fallback via `public/_redirects`.
+- **Responsive UI & Navigation:** Responsive CSS layout paired with a floating pill bottom navigation bar and active-state SVG icon switching (`useLocation`).
 
 ## Project Structure
 
 ```text
-public/
-└── _redirects                   # Netlify SPA fallback (/* /index.html 200)
 src/
 ├── components/
 │   ├── Home.jsx / .css          # Dashboard, quick search, daily Pokémon & previews
@@ -73,4 +71,4 @@ src/
 
 ## Collaboration
 
-Originally built as a collaborative university project in [`raquelcusa/Pokemon`](https://github.com/raquelcusa/Pokemon). This fork (`esteveescodaberta/Pokemon`) hosts the live Netlify deployment and adds the GraphQL `v1beta2` update, `localStorage` caching, automatic REST `v2` fallback, and SPA redirect configuration.
+Originally built as a collaborative university project in [`raquelcusa/Pokemon`](https://github.com/raquelcusa/Pokemon). This fork (`esteveescodaberta/Pokemon`) hosts the live Netlify deployment and adds the GraphQL `v1beta2` update, `localStorage` caching, and automatic REST `v2` fallback.
